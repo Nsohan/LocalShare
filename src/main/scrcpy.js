@@ -764,10 +764,110 @@ async function executeCustomAdbCommand({ serial, command, timeoutMs = 15000 } = 
   });
 }
 
+/**
+ * Push one or more local files to an ADB-connected Android device via `adb push`.
+ * @param {Object} params
+ * @param {string} params.serial
+ * @param {string[]} params.filePaths
+ * @param {string} [params.remoteDir="/sdcard/Download/LocalShare"]
+ */
+async function pushFilesToAdbDevice({
+  serial,
+  filePaths = [],
+  remoteDir = "/sdcard/Download/LocalShare",
+} = {}) {
+  if (!serial || typeof serial !== "string") {
+    return { success: false, error: "Invalid ADB device serial" };
+  }
+
+  const validPaths = (Array.isArray(filePaths) ? filePaths : []).filter(
+    (p) => typeof p === "string" && fs.existsSync(p) && fs.statSync(p).isFile()
+  );
+  if (validPaths.length === 0) {
+    return { success: false, error: "No valid files to send" };
+  }
+
+  const { adbPath } = getBinaryPaths();
+  const cleanRemoteDir = String(remoteDir || "/sdcard/Download/LocalShare").replace(/\/+$/, "");
+
+  try {
+    await runAdb(["-s", serial, "shell", "mkdir", "-p", cleanRemoteDir], 8000);
+  } catch (err) {
+    return {
+      success: false,
+      error: `Could not prepare destination folder on device: ${err.message}`,
+    };
+  }
+
+  let sentCount = 0;
+  const failed = [];
+
+  for (const filePath of validPaths) {
+    const fileName = path.basename(filePath);
+    const remoteTarget = `${cleanRemoteDir}/${fileName}`;
+    try {
+      await new Promise((resolve, reject) => {
+        execFile(
+          adbPath,
+          ["-s", serial, "push", filePath, remoteTarget],
+          { timeout: 10 * 60 * 1000, maxBuffer: 10 * 1024 * 1024 },
+          (error, _stdout, stderr) => {
+            if (error) {
+              return reject(new Error(stderr?.trim() || error.message));
+            }
+            resolve();
+          }
+        );
+      });
+      sentCount++;
+
+      // Best-effort MediaScanner notification so images/videos appear in Gallery
+      const safeUri = `file://${remoteTarget}`.replace(/"/g, '\\"');
+      runAdb(
+        [
+          "-s",
+          serial,
+          "shell",
+          "am",
+          "broadcast",
+          "-a",
+          "android.intent.action.MEDIA_SCANNER_SCAN_FILE",
+          "-d",
+          `"${safeUri}"`,
+        ],
+        4000
+      ).catch(() => {});
+    } catch (err) {
+      logger.error(`ADB push error (${fileName} -> ${serial}):`, err);
+      failed.push({ fileName, error: err.message });
+    }
+  }
+
+  if (sentCount === 0) {
+    return {
+      success: false,
+      error: failed[0]?.error || "Failed to push file(s) via ADB",
+      sentCount: 0,
+      totalCount: validPaths.length,
+      failed,
+      remoteDir: cleanRemoteDir,
+    };
+  }
+
+  return {
+    success: true,
+    sentCount,
+    totalCount: validPaths.length,
+    failed,
+    remoteDir: cleanRemoteDir,
+  };
+}
+
 module.exports = {
   getBinaryPaths,
   checkBinaries,
   listAdbDevices,
+  pushFilesToAdbDevice,
   enableTcpIp,
   connectWireless,
   disconnectWireless,

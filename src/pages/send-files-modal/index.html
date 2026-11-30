@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Send with LocalShare</title>
+    <link rel="stylesheet" href="../dashboard/css/base.css" />
+    <link rel="stylesheet" href="../dashboard/css/modals.css" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div class="standalone-modal-shell">
+      <div class="modal-card send-files-card">
+        <div class="modal-header">
+          <div class="modal-title-wrap">
+            <div class="modal-icon-badge">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="17 8 12 3 7 8"></polyline>
+                <line x1="12" y1="3" x2="12" y2="15"></line>
+              </svg>
+            </div>
+            <div class="header-text-wrap">
+              <h3 class="modal-title">Send with LocalShare</h3>
+              <span class="modal-subtitle" id="selectedFilesSummary">Preparing selected files...</span>
+            </div>
+          </div>
+          <div class="modal-header-actions">
+            <button type="button" class="modal-help-btn" id="refreshTargetsBtn" title="Refresh Wi-Fi & ADB devices">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="23 4 23 10 17 10"></polyline>
+                <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+              </svg>
+            </button>
+            <button type="button" class="modal-close-btn" id="closeSendFilesModalBtn" title="Close">&times;</button>
+          </div>
+        </div>
+
+        <div class="modal-body send-files-body">
+          <!-- Selected Files Pill Strip -->
+          <div class="selected-files-strip" id="selectedFilesList"></div>
+
+          <!-- Web Share Target -->
+          <div class="target-section">
+            <div class="target-section-label">Share on Web</div>
+            <div class="target-row web-target-row" id="webTargetRow">
+              <div class="target-icon web">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="10"></circle>
+                  <line x1="2" y1="12" x2="22" y2="12"></line>
+                  <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+                </svg>
+              </div>
+              <div class="target-meta">
+                <div class="target-name-row">
+                  <span class="target-name">LocalShare Web Server</span>
+                  <span class="transport-badge web">HTTP</span>
+                </div>
+                <span class="target-sub" id="webServerUrlLabel">http://localhost:4000</span>
+              </div>
+              <div class="target-actions">
+                <button type="button" class="btn btn-sm btn-secondary" id="copyWebUrlBtn" style="display: none;" title="Copy Server URL">Copy URL</button>
+                <button type="button" class="btn btn-sm btn-primary" id="shareToWebBtn">Share</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Connected Devices (Wi-Fi Paired + ADB) -->
+          <div class="target-section devices-section">
+            <div class="target-section-header">
+              <span class="target-section-label">Connected Devices</span>
+              <span class="target-section-count" id="devicesCountBadge">0</span>
+            </div>
+            <div class="devices-scroll-list" id="connectedDevicesList"></div>
+          </div>
+
+          <div class="modal-error-alert" id="sendFilesErrorAlert" style="display: none;">
+            <span class="error-dot">!</span>
+            <span id="sendFilesErrorText">Failed to send file.</span>
+          </div>
+
+          <div class="modal-actions send-files-footer">
+            <button type="button" class="btn btn-secondary" id="openDashboardBtn">Open Dashboard</button>
+            <button type="button" class="btn btn-secondary" id="cancelSendFilesBtn">Close</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script src="./script.js"></script>
+  </body>
+</html>

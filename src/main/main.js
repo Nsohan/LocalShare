@@ -42,6 +42,11 @@ const {
   getDashboardWindow,
 } = require("./windows/dashboard");
 const { closeWriteTextModalWindow } = require("./windows/writeTextModal");
+const {
+  showSendFilesModalWindow,
+  getSendFilesModalWindow,
+  closeSendFilesModalWindow,
+} = require("./windows/sendFilesModal");
 const scrcpyManager = require("./scrcpy");
 const lanScanner = require("./lanScanner");
 const {
@@ -313,17 +318,22 @@ function upsertPairedDevice(incomingDevice) {
  */
 function emitDeviceStatusUpdate() {
   syncTrayPairedDevices();
+  const netInfo = getLocalNetworkInfo();
+  const payload = {
+    devices: getDevicesWithRuntime(),
+    serverInfo: {
+      ip: netInfo?.address || getLocalIP(),
+      netmask: netInfo?.netmask || null,
+      cidr: netInfo?.cidr || null,
+    },
+  };
   const win = getDashboardWindow();
   if (win && !win.isDestroyed()) {
-    const netInfo = getLocalNetworkInfo();
-    win.webContents.send("devices:status-updated", {
-      devices: getDevicesWithRuntime(),
-      serverInfo: {
-        ip: netInfo?.address || getLocalIP(),
-        netmask: netInfo?.netmask || null,
-        cidr: netInfo?.cidr || null,
-      },
-    });
+    win.webContents.send("devices:status-updated", payload);
+  }
+  const sendWin = getSendFilesModalWindow();
+  if (sendWin && !sendWin.isDestroyed()) {
+    sendWin.webContents.send("devices:status-updated", payload);
   }
 }
 
@@ -929,42 +939,65 @@ if (!gotTheLock) {
   logger.info("Another instance is already running, quitting...");
   app.quit();
 } else {
+  /**
+   * Collect current web server info, paired Wi-Fi devices, and connected ADB devices
+   */
+  async function getSendFilesTargetsSnapshot() {
+    const port = getConfig("port") || 5199;
+    const netInfo = getLocalNetworkInfo();
+    const ip = netInfo?.address || getLocalIP();
+    const serverInfo = {
+      ip,
+      port,
+      url: `http://${ip}:${port}`,
+      isRunning: serverProcess !== null,
+    };
+    const devices = getDevicesWithRuntime();
+    let adbDevices = [];
+    try {
+      const adbRes = await scrcpyManager.listAdbDevices();
+      if (adbRes && Array.isArray(adbRes.devices)) {
+        adbDevices = adbRes.devices;
+      }
+    } catch (err) {
+      logger.warn("Could not list ADB devices for Send popup:", err.message);
+    }
+    return { serverInfo, devices, adbDevices };
+  }
+
+  /**
+   * Open the floating Send with LocalShare popup for incoming CLI/SendTo file paths
+   */
+  async function openSendFilesPopup(filePaths = []) {
+    const validFiles = filterValidFiles(filePaths);
+    if (validFiles.length === 0) return null;
+    const formattedFiles = getFormattedFiles(validFiles);
+    const { serverInfo, devices, adbDevices } = await getSendFilesTargetsSnapshot();
+    return showSendFilesModalWindow({
+      files: formattedFiles,
+      serverInfo,
+      devices,
+      adbDevices,
+      theme: getConfig("theme") || "dark",
+    });
+  }
+
   app.on("second-instance", async (event, commandLine) => {
     logger.info("Second instance detected with args:", commandLine);
-
-    // Show main window when second instance is launched
-    const win = showDashboardWindow();
-    if (win && !win.isDestroyed()) {
-      win.webContents.send("dashboard:switch-tab", "files");
-    }
 
     try {
       const rawArgs = Array.isArray(commandLine) ? commandLine.slice(1) : [];
       const newFiles = filterValidFiles(rawArgs);
 
       if (newFiles.length > 0) {
-        logger.info("New files to share:", newFiles);
-        sharedFiles = [...new Set([...sharedFiles, ...newFiles])];
-        await startServer(sharedFiles);
-        updateTrayMenu(sharedFiles);
-        broadcastDashboardState();
-
-        // Notification logic
-        if (newFiles.length === 1) {
-          // Single file: show file name
-          showAppNotification({
-            title: "LocalShare",
-            body: `File added: ${path.basename(newFiles[0])}`,
-          });
-        } else {
-          // Multiple files: show count
-          showAppNotification({
-            title: "LocalShare",
-            body: `${newFiles.length} files added`,
-          });
-        }
+        logger.info("New files received via CLI/SendTo:", newFiles);
+        await openSendFilesPopup(newFiles);
       } else {
-        logger.info("No valid files found in second instance args.");
+        logger.info("No valid files found in second instance args; showing dashboard.");
+        const win = showDashboardWindow();
+        if (win && !win.isDestroyed()) {
+          win.webContents.send("dashboard:switch-tab", "files");
+        }
       }
     } catch (err) {
       logger.error("Error in second-instance handler:", err);
@@ -1469,6 +1502,65 @@ if (!gotTheLock) {
     return sendFilesToPhone(payload);
   });
 
+  // Standalone Send with LocalShare popup handlers
+  ipcMain.handle("send-files-modal:share-web", async (_event, { filePaths } = {}) => {
+    const validPaths = filterValidFiles(filePaths);
+    if (validPaths.length === 0) {
+      return { success: false, error: "No valid files selected" };
+    }
+    await addFilesToShare(validPaths);
+    const { serverInfo } = await getSendFilesTargetsSnapshot();
+    return { success: true, serverInfo };
+  });
+
+  ipcMain.handle(
+    "send-files-modal:send-device",
+    async (_event, { deviceUrl, deviceName, filePaths } = {}) => {
+      const res = await sendFilesToPhone({ deviceUrl, filePaths });
+      if (res && res.success) {
+        const label =
+          res.sentCount === 1 && Array.isArray(filePaths) && filePaths[0]
+            ? path.basename(filePaths[0])
+            : `${res.sentCount} file(s)`;
+        showAppNotification({
+          title: "LocalShare - Sent to Device",
+          body: `Sent ${label} to ${deviceName || "device"}.`,
+        });
+      }
+      return res;
+    },
+  );
+
+  ipcMain.handle(
+    "send-files-modal:send-adb",
+    async (_event, { serial, deviceName, filePaths } = {}) => {
+      const res = await scrcpyManager.pushFilesToAdbDevice({ serial, filePaths });
+      if (res && res.success) {
+        const label =
+          res.sentCount === 1 && Array.isArray(filePaths) && filePaths[0]
+            ? path.basename(filePaths[0])
+            : `${res.sentCount} file(s)`;
+        showAppNotification({
+          title: "LocalShare - Sent via ADB",
+          body: `Sent ${label} to ${deviceName || serial} (${res.remoteDir}).`,
+        });
+      }
+      return res;
+    },
+  );
+
+  ipcMain.handle("send-files-modal:refresh", async () => {
+    if (deviceWatcher && typeof deviceWatcher.relocateNow === "function") {
+      await deviceWatcher.relocateNow({ manual: true }).catch(() => {});
+    }
+    return getSendFilesTargetsSnapshot();
+  });
+
+  ipcMain.handle("send-files-modal:open-dashboard", async (_event, { tab } = {}) => {
+    navigateDashboard(tab || "files");
+    return { success: true };
+  });
+
   // ================= SCRCPY SCREEN MIRROR IPC HANDLERS =================
 
   // Check binary status (scrcpy and adb)
@@ -1674,8 +1766,8 @@ if (!gotTheLock) {
 
       // Process initial files from command line arguments
       const initialFiles = filterValidFiles(process.argv.slice(1));
-      sharedFiles = initialFiles || [];
-      logger.info("Initial shared files:", sharedFiles);
+      sharedFiles = [];
+      logger.info("Initial CLI files:", initialFiles);
 
       // Create tray with quick action handlers and live state sync
       tray = createTray(
@@ -1693,9 +1785,9 @@ if (!gotTheLock) {
         },
       );
 
-      // Check if dashboard should be opened at start
+      // Check if dashboard should be opened at start (skip forcing dashboard when launched via SendTo)
       const openDashboardAtStart = getConfig("openDashboardAtStart");
-      if (openDashboardAtStart !== false) {
+      if (initialFiles.length === 0 && openDashboardAtStart !== false) {
         showDashboardWindow();
       }
 
@@ -1705,6 +1797,10 @@ if (!gotTheLock) {
 
       const watcher = initDeviceWatcher();
       watcher.start();
+
+      if (initialFiles.length > 0) {
+        await openSendFilesPopup(initialFiles);
+      }
 
       powerMonitor.on("resume", () => {
         logger.info("System resumed from sleep; triggering device watcher check");
@@ -1734,6 +1830,7 @@ if (!gotTheLock) {
     logger.info("App quitting...");
     destroyTrayMenuWindows();
     closeWriteTextModalWindow();
+    closeSendFilesModalWindow();
     deviceWatcher?.stop();
     pairingManager.stopAll();
     scrcpyManager.stopAllSessions();
