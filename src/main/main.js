@@ -1642,6 +1642,142 @@ if (!gotTheLock) {
     return scrcpyManager.getActiveSessions();
   });
 
+  // Send file(s) to an ADB device (opens file picker if filePaths not provided)
+  ipcMain.handle("scrcpy:send-file", async (event, payload = {}) => {
+    const {
+      serial,
+      deviceName,
+      remoteDir = "/sdcard/Download/LocalShare",
+      notify = true,
+    } = payload || {};
+    let filePaths = Array.isArray(payload?.filePaths) ? payload.filePaths : null;
+
+    if (!serial) {
+      return { success: false, error: "No ADB device selected" };
+    }
+
+    if (!filePaths || filePaths.length === 0) {
+      const parentWin = BrowserWindow.fromWebContents(event.sender) || getDashboardWindow();
+      const dialogOpts = {
+        title: `Send File(s) to ${deviceName || serial}`,
+        properties: ["openFile", "multiSelections"],
+      };
+      const picked =
+        parentWin && !parentWin.isDestroyed()
+          ? await dialog.showOpenDialog(parentWin, dialogOpts)
+          : await dialog.showOpenDialog(dialogOpts);
+      if (picked.canceled || !picked.filePaths || picked.filePaths.length === 0) {
+        return { success: false, canceled: true };
+      }
+      filePaths = picked.filePaths;
+    }
+
+    const res = await scrcpyManager.pushFilesToAdbDevice({
+      serial,
+      filePaths,
+      remoteDir,
+    });
+    if (res && res.success && notify) {
+      const label =
+        res.sentCount === 1 && filePaths[0]
+          ? path.basename(filePaths[0])
+          : `${res.sentCount} file(s)`;
+      showAppNotification({
+        title: "LocalShare - Sent via ADB",
+        body: `Sent ${label} to ${deviceName || serial} (${res.remoteDir}).`,
+      });
+    }
+    return res;
+  });
+
+  // Send PC clipboard text to an ADB device
+  ipcMain.handle("scrcpy:send-clipboard", async (_event, payload = {}) => {
+    const { serial, deviceName, notify = false } = payload || {};
+    const text =
+      typeof payload?.text === "string" ? payload.text : clipboard.readText() || "";
+    if (!text) {
+      return { success: false, empty: true, error: "PC clipboard has no text" };
+    }
+    const res = await scrcpyManager.sendClipboardToAdbDevice({ serial, text });
+    if (res && res.success) {
+      const preview = text.length > 48 ? `${text.slice(0, 48)}...` : text;
+      if (notify) {
+        showAppNotification({
+          title: "Clipboard Sent via ADB",
+          body: `Sent to ${deviceName || serial}: "${preview}"`,
+        });
+      }
+      return { ...res, preview };
+    }
+    return res;
+  });
+
+  // Write/type text onto an ADB device
+  ipcMain.handle("scrcpy:write-text", async (_event, payload = {}) => {
+    const { serial, deviceName, text, notify = false } = payload || {};
+    const res = await scrcpyManager.writeTextToAdbDevice({ serial, text });
+    if (res && res.success && notify) {
+      showAppNotification({
+        title: "Text Written via ADB",
+        body: `Typed text onto ${deviceName || serial}.`,
+      });
+    }
+    return res;
+  });
+
+  // List files/folders on an ADB device
+  ipcMain.handle("scrcpy:list-dir", async (_event, { serial, remotePath } = {}) => {
+    return await scrcpyManager.listAdbDirectory({ serial, remotePath });
+  });
+
+  // Copy/pull a file or entire folder from ADB device to PC
+  ipcMain.handle("scrcpy:pull-to-pc", async (event, payload = {}) => {
+    const { serial, remotePath, openFolder = false } = payload || {};
+    let localDestDir = payload?.localDestDir;
+
+    if (!serial || !remotePath) {
+      return { success: false, error: "Missing device serial or remote path" };
+    }
+
+    if (!localDestDir) {
+      const parentWin = BrowserWindow.fromWebContents(event.sender) || getDashboardWindow();
+      const baseName = path.posix.basename(remotePath.replace(/\/+$/, "")) || "item";
+      const dialogOpts = {
+        title: `Copy "${baseName}" from Phone to PC Folder`,
+        defaultPath: path.join(os.homedir(), "Downloads"),
+        properties: ["openDirectory", "createDirectory"],
+      };
+      const picked =
+        parentWin && !parentWin.isDestroyed()
+          ? await dialog.showOpenDialog(parentWin, dialogOpts)
+          : await dialog.showOpenDialog(dialogOpts);
+      if (picked.canceled || !picked.filePaths || picked.filePaths.length === 0) {
+        return { success: false, canceled: true };
+      }
+      localDestDir = picked.filePaths[0];
+    }
+
+    const res = await scrcpyManager.pullAdbPathToPc({
+      serial,
+      remotePath,
+      localDestDir,
+    });
+    if (res && res.success && openFolder) {
+      shell.showItemInFolder(res.localPath);
+    }
+    return res;
+  });
+
+  // Get cached image preview for Gallery view / lightbox
+  ipcMain.handle("scrcpy:get-preview", async (_event, { serial, remotePath } = {}) => {
+    return await scrcpyManager.getAdbImagePreview({ serial, remotePath });
+  });
+
+  // Create folder on ADB device
+  ipcMain.handle("scrcpy:mkdir", async (_event, { serial, remotePath } = {}) => {
+    return await scrcpyManager.createAdbDirectory({ serial, remotePath });
+  });
+
   // Open main dashboard window
   ipcMain.on("show-dashboard", () => {
     logger.info("IPC: Opening dashboard window");

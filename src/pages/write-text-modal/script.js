@@ -11,7 +11,7 @@ const pasteBtn = document.getElementById("pasteWriteTextBtn");
 const submitBtn = document.getElementById("submitWriteTextBtn");
 const submitText = document.getElementById("submitWriteTextBtnText");
 
-let activeTarget = { deviceName: "Device", deviceUrl: "" };
+let activeTarget = { deviceName: "Device", deviceUrl: "", adbSerial: "" };
 let isSubmitting = false;
 
 function applyTheme(theme) {
@@ -44,15 +44,20 @@ ipcRenderer.on("write-text-modal:init", (_event, payload = {}) => {
   activeTarget = {
     deviceName: payload.deviceName || "Device",
     deviceUrl: payload.deviceUrl || "",
+    adbSerial: payload.adbSerial || "",
   };
 
   applyTheme(payload.theme);
 
   if (targetLabel) {
-    const cleanHost = activeTarget.deviceUrl.replace(/^https?:\/\//i, "");
-    targetLabel.textContent = cleanHost
-      ? `Send text to ${activeTarget.deviceName} (${cleanHost})`
-      : `Type text onto ${activeTarget.deviceName}`;
+    if (activeTarget.adbSerial) {
+      targetLabel.textContent = `Write text via ADB to ${activeTarget.deviceName} (${activeTarget.adbSerial})`;
+    } else {
+      const cleanHost = activeTarget.deviceUrl.replace(/^https?:\/\//i, "");
+      targetLabel.textContent = cleanHost
+        ? `Send text to ${activeTarget.deviceName} (${cleanHost})`
+        : `Type text onto ${activeTarget.deviceName}`;
+    }
   }
 
   hideError();
@@ -65,7 +70,7 @@ ipcRenderer.on("write-text-modal:init", (_event, payload = {}) => {
 
 async function submitWriteText() {
   if (isSubmitting) return;
-  if (!activeTarget.deviceUrl) {
+  if (!activeTarget.deviceUrl && !activeTarget.adbSerial) {
     showError("No target device selected.");
     return;
   }
@@ -81,12 +86,19 @@ async function submitWriteText() {
   setSubmitting(true);
 
   try {
-    const res = await ipcRenderer.invoke("devices:write-text", {
-      deviceName: activeTarget.deviceName,
-      deviceUrl: activeTarget.deviceUrl,
-      text,
-      notify: true,
-    });
+    const res = activeTarget.adbSerial
+      ? await ipcRenderer.invoke("scrcpy:write-text", {
+          serial: activeTarget.adbSerial,
+          deviceName: activeTarget.deviceName,
+          text,
+          notify: true,
+        })
+      : await ipcRenderer.invoke("devices:write-text", {
+          deviceName: activeTarget.deviceName,
+          deviceUrl: activeTarget.deviceUrl,
+          text,
+          notify: true,
+        });
 
     if (res && res.success) {
       closeModalWindow();

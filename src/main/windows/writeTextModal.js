@@ -30,14 +30,16 @@ function getCenteredBounds(winWidth, winHeight) {
 function showWriteTextModalWindow({
   deviceName = "Device",
   deviceUrl = "",
+  adbSerial = "",
   theme = "dark",
 } = {}) {
-  if (!deviceUrl) return null;
+  if (!deviceUrl && !adbSerial) return null;
 
   const resolvedTheme = resolveTheme(theme);
   const initPayload = {
     deviceName,
     deviceUrl,
+    adbSerial,
     theme: resolvedTheme,
   };
 

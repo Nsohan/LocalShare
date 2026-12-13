@@ -527,7 +527,7 @@ async function startPairingWorkflow(rawUrl, customName) {
   })();
 }
 
-function openWriteTextModal({ deviceName = "Device", deviceUrl = "" } = {}) {
+function openWriteTextModal({ deviceName = "Device", deviceUrl = "", adbSerial = "" } = {}) {
   const modal = document.getElementById("writeTextModal");
   const targetLabel = document.getElementById("writeTextTargetLabel");
   const input = document.getElementById("writeTextModalInput");
@@ -537,13 +537,15 @@ function openWriteTextModal({ deviceName = "Device", deviceUrl = "" } = {}) {
   const pasteBtn = document.getElementById("pasteWriteTextBtn");
   const cancelBtn = document.getElementById("cancelWriteTextBtn");
 
-  if (!modal || !deviceUrl) return false;
+  if (!modal || (!deviceUrl && !adbSerial)) return false;
 
-  activeWriteTextTarget = { deviceName, deviceUrl };
+  activeWriteTextTarget = { deviceName, deviceUrl, adbSerial };
   isWritingText = false;
 
   if (targetLabel) {
-    targetLabel.textContent = `Send text to ${deviceName} (${deviceUrl.replace(/^https?:\/\//i, "")})`;
+    targetLabel.textContent = adbSerial
+      ? `Write text via ADB to ${deviceName} (${adbSerial})`
+      : `Send text to ${deviceName} (${deviceUrl.replace(/^https?:\/\//i, "")})`;
   }
   if (errBox) errBox.style.display = "none";
   if (submitBtn) submitBtn.disabled = false;
@@ -599,15 +601,25 @@ async function submitWriteTextModal() {
   if (submitText) submitText.textContent = "Writing...";
 
   try {
-    const res = await ipcRenderer.invoke("devices:write-text", {
-      deviceUrl: activeWriteTextTarget.deviceUrl,
-      text,
-    });
+    const res = activeWriteTextTarget.adbSerial
+      ? await ipcRenderer.invoke("scrcpy:write-text", {
+          serial: activeWriteTextTarget.adbSerial,
+          deviceName: activeWriteTextTarget.deviceName,
+          text,
+        })
+      : await ipcRenderer.invoke("devices:write-text", {
+          deviceUrl: activeWriteTextTarget.deviceUrl,
+          text,
+        });
     if (res && res.success) {
       const targetName = activeWriteTextTarget.deviceName;
       if (input) input.value = "";
       closeWriteTextModal();
-      showToast(`✓ Sent text to ${targetName}`);
+      showToast(
+        res.hasNonAscii
+          ? `✓ Sent ASCII text to ${targetName} (non-ASCII skipped)`
+          : `✓ Sent text to ${targetName}`
+      );
     } else {
       if (errBox) errBox.style.display = "flex";
       if (errText) errText.textContent = res?.error || "Device unreachable";

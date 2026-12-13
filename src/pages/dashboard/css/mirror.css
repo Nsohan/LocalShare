@@ -1246,3 +1246,344 @@
   margin-left: auto;
 }
 
+/* =======================================================
+   PHONE FILE EXPLORER & GALLERY (ADB)
+   ======================================================= */
+
+.adb-explorer-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.adb-explorer-view-toggle {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.adb-explorer-view-toggle .btn.active {
+  background: var(--accent-primary, #10b981);
+  color: #fff;
+  border-color: transparent;
+}
+
+.adb-explorer-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.adb-shortcut-chip.active {
+  background: rgba(16, 185, 129, 0.18);
+  border-color: rgba(16, 185, 129, 0.45);
+  color: #34d399;
+}
+
+.adb-explorer-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.adb-explorer-nav-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.adb-explorer-breadcrumbs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.18);
+  font-family: monospace;
+  font-size: 0.78rem;
+  overflow-x: auto;
+  flex: 1;
+}
+
+.adb-bc-item {
+  background: none;
+  border: none;
+  color: var(--text-muted, #94a3b8);
+  cursor: pointer;
+  padding: 2px 5px;
+  border-radius: 4px;
+  font-family: inherit;
+  font-size: inherit;
+}
+
+.adb-bc-item:hover,
+.adb-bc-item.active {
+  color: var(--text-main, #f1f5f9);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.adb-bc-sep {
+  color: #64748b;
+  user-select: none;
+}
+
+.adb-explorer-actions-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.adb-explorer-search {
+  width: 165px;
+  height: 30px;
+  font-size: 0.78rem;
+  padding: 4px 10px;
+}
+
+.adb-explorer-mkdir-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.adb-explorer-mkdir-bar .form-control {
+  max-width: 260px;
+  height: 32px;
+  font-size: 0.8rem;
+}
+
+.adb-explorer-status {
+  font-size: 0.76rem;
+  color: var(--text-muted, #94a3b8);
+}
+
+.adb-explorer-content {
+  max-height: 420px;
+  overflow-y: auto;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(0, 0, 0, 0.14);
+  padding: 6px;
+}
+
+.adb-explorer-empty {
+  padding: 28px 16px;
+  text-align: center;
+  font-size: 0.84rem;
+  color: var(--text-muted, #94a3b8);
+}
+
+/* List Mode */
+.adb-explorer-content.list-mode {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.adb-explorer-content.list-mode .adb-explorer-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  transition: background 0.15s ease;
+}
+
+.adb-explorer-content.list-mode .adb-explorer-item:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.adb-list-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.adb-list-icon {
+  font-size: 1rem;
+  flex-shrink: 0;
+}
+
+.adb-list-name {
+  font-size: 0.83rem;
+  font-weight: 500;
+  color: var(--text-main, #f1f5f9);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.adb-list-meta {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 0.74rem;
+  color: var(--text-muted, #94a3b8);
+  flex-shrink: 0;
+}
+
+.adb-list-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+/* Grid / Gallery Mode */
+.adb-explorer-content.grid-mode {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 10px;
+  padding: 10px;
+}
+
+.adb-explorer-content.grid-mode .adb-explorer-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-radius: 10px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.adb-explorer-content.grid-mode .adb-explorer-item:hover {
+  transform: translateY(-2px);
+  border-color: rgba(16, 185, 129, 0.45);
+}
+
+.adb-grid-thumb {
+  height: 112px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.adb-grid-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.adb-grid-emoji {
+  font-size: 2rem;
+}
+
+.adb-grid-meta {
+  padding: 7px 8px;
+}
+
+.adb-grid-name {
+  font-size: 0.76rem;
+  font-weight: 500;
+  color: var(--text-main, #f1f5f9);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.adb-grid-sub {
+  font-size: 0.68rem;
+  color: var(--text-muted, #94a3b8);
+  margin-top: 2px;
+}
+
+.adb-grid-pull-btn {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 2px 7px !important;
+  font-size: 0.72rem !important;
+  opacity: 0.88;
+}
+
+.btn-xs {
+  padding: 3px 8px;
+  font-size: 0.72rem;
+  border-radius: 6px;
+}
+
+/* Gallery Lightbox Modal */
+.adb-lightbox-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: rgba(2, 6, 23, 0.82);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.adb-lightbox-card {
+  width: min(920px, 94vw);
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  background: #0f172a;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+
+.adb-lightbox-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.adb-lightbox-title {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: #f1f5f9;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.adb-lightbox-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.adb-lightbox-body {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  overflow: auto;
+  background: #020617;
+}
+
+.adb-lightbox-body img {
+  max-width: 100%;
+  max-height: 74vh;
+  border-radius: 8px;
+  object-fit: contain;
+}
+
+

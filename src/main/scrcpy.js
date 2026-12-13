@@ -8,6 +8,8 @@ const { spawn, execFile } = require("child_process");
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
+const crypto = require("crypto");
+const { pathToFileURL } = require("url");
 const logger = require("../config/logger");
 
 // Map of active scrcpy sessions: sessionId -> { id, serial, process, options, startedAt }
@@ -863,11 +865,313 @@ async function pushFilesToAdbDevice({
   };
 }
 
+/**
+ * Quote a remote POSIX path for `adb shell` commands.
+ */
+function quoteAdbShellArg(value) {
+  const str = String(value ?? "");
+  return `'${str.replace(/'/g, "'\\''")}'`;
+}
+
+/**
+ * Escape a single line of text for `adb shell input text`.
+ * Android's `input text` treats `%s` as space and requires shell metacharacters escaped.
+ */
+function escapeAdbInputText(line) {
+  return String(line)
+    .replace(/\\/g, "\\\\")
+    .replace(/([\"'`$()&;|<>*?~!#{}[\]])/g, "\\$1")
+    .replace(/ /g, "%s");
+}
+
+/**
+ * Type text onto an ADB-connected Android device using `adb shell input text`.
+ * @param {Object} params - { serial, text }
+ */
+async function writeTextToAdbDevice({ serial, text } = {}) {
+  if (!serial || typeof serial !== "string") {
+    return { success: false, error: "Invalid ADB device serial" };
+  }
+  if (typeof text !== "string" || text.length === 0) {
+    return { success: false, error: "Text cannot be empty" };
+  }
+
+  const hasNonAscii = /[^\x00-\x7F]/.test(text);
+  const asciiText = text.replace(/[^\x00-\x7F]/g, "");
+  if (!asciiText) {
+    return {
+      success: false,
+      error: "ADB input text only supports ASCII characters. Use Live Mirror or Send Clipboard instead.",
+    };
+  }
+
+  const lines = asciiText.split(/\r?\n/);
+
+  try {
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (line.length > 0) {
+        const escaped = escapeAdbInputText(line);
+        await runAdb(["-s", serial, "shell", "input", "text", escaped], 10000);
+      }
+      if (i < lines.length - 1) {
+        await runAdb(["-s", serial, "shell", "input", "keyevent", "66"], 5000);
+      }
+    }
+    return { success: true, hasNonAscii };
+  } catch (err) {
+    logger.error(`ADB writeText error (${serial}):`, err);
+    return { success: false, error: err.message || "Failed to write text via ADB" };
+  }
+}
+
+/**
+ * Set the Android device clipboard via `adb shell cmd clipboard set-text`.
+ * @param {Object} params - { serial, text }
+ */
+async function sendClipboardToAdbDevice({ serial, text } = {}) {
+  if (!serial || typeof serial !== "string") {
+    return { success: false, error: "Invalid ADB device serial" };
+  }
+  if (typeof text !== "string" || text.length === 0) {
+    return { success: false, error: "Clipboard text is empty" };
+  }
+
+  try {
+    await runAdb(
+      ["-s", serial, "shell", "cmd", "clipboard", "set-text", quoteAdbShellArg(text)],
+      8000
+    );
+    return { success: true };
+  } catch (err) {
+    logger.warn(`ADB sendClipboard error (${serial}):`, err.message);
+    return {
+      success: false,
+      error:
+        err.message ||
+        "Device rejected ADB clipboard write (supported on Android 10+ with shell clipboard access).",
+    };
+  }
+}
+
+const IMAGE_EXTS = new Set([".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".heic"]);
+const VIDEO_EXTS = new Set([".mp4", ".mkv", ".mov", ".avi", ".webm", ".3gp"]);
+const AUDIO_EXTS = new Set([".mp3", ".wav", ".m4a", ".ogg", ".flac", ".aac"]);
+
+/**
+ * List files and directories on an ADB-connected Android device.
+ * @param {Object} params - { serial, remotePath }
+ */
+async function listAdbDirectory({ serial, remotePath = "/sdcard" } = {}) {
+  if (!serial || typeof serial !== "string") {
+    return { success: false, error: "Invalid ADB device serial" };
+  }
+
+  let cleanPath = String(remotePath || "/sdcard").trim();
+  if (!cleanPath.startsWith("/")) cleanPath = `/${cleanPath}`;
+  if (cleanPath.length > 1) cleanPath = cleanPath.replace(/\/+$/, "");
+
+  try {
+    // Trailing slash helps resolve symlinked directories like /sdcard
+    const targetForLs = cleanPath === "/" ? "/" : `${cleanPath}/`;
+    const raw = await runAdb(
+      ["-s", serial, "shell", "ls", "-la", quoteAdbShellArg(targetForLs)],
+      12000
+    );
+
+    const entries = [];
+    const lines = raw.split(/\r?\n/);
+
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (!line || line.startsWith("total ")) continue;
+
+      const match = line.match(
+        /^([dl\-cbps])([rwxstST\-]{9})\s+\d+\s+\S+\s+\S+\s+(\d+)\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2})\s+(.+)$/
+      );
+      if (!match) continue;
+
+      const typeChar = match[1];
+      const size = parseInt(match[3], 10) || 0;
+      const modified = match[4];
+      let name = match[5];
+
+      let symlinkTarget = null;
+      if (typeChar === "l" && name.includes(" -> ")) {
+        const arrowIdx = name.indexOf(" -> ");
+        symlinkTarget = name.slice(arrowIdx + 4).trim();
+        name = name.slice(0, arrowIdx).trim();
+      }
+
+      if (name === "." || name === "..") continue;
+
+      const isDir = typeChar === "d" || typeChar === "l";
+      const ext = isDir ? "" : path.posix.extname(name).toLowerCase();
+      const fullPath = cleanPath === "/" ? `/${name}` : `${cleanPath}/${name}`;
+
+      entries.push({
+        name,
+        path: fullPath,
+        isDir,
+        isSymlink: typeChar === "l",
+        symlinkTarget,
+        size,
+        modified,
+        ext,
+        isImage: !isDir && IMAGE_EXTS.has(ext),
+        isVideo: !isDir && VIDEO_EXTS.has(ext),
+        isAudio: !isDir && AUDIO_EXTS.has(ext),
+      });
+    }
+
+    entries.sort((a, b) => {
+      if (a.isDir !== b.isDir) return a.isDir ? -1 : 1;
+      return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
+    });
+
+    return {
+      success: true,
+      path: cleanPath,
+      entries,
+    };
+  } catch (err) {
+    logger.error(`ADB listDir error (${serial} @ ${cleanPath}):`, err);
+    return {
+      success: false,
+      path: cleanPath,
+      error: err.message || "Could not list directory on device",
+    };
+  }
+}
+
+/**
+ * Pull a file or entire folder from an ADB device to a local PC directory.
+ * @param {Object} params - { serial, remotePath, localDestDir }
+ */
+async function pullAdbPathToPc({ serial, remotePath, localDestDir } = {}) {
+  if (!serial || typeof serial !== "string") {
+    return { success: false, error: "Invalid ADB device serial" };
+  }
+  if (!remotePath || typeof remotePath !== "string") {
+    return { success: false, error: "Invalid remote path" };
+  }
+  if (!localDestDir || typeof localDestDir !== "string") {
+    return { success: false, error: "Invalid local destination folder" };
+  }
+
+  const cleanRemote = remotePath.trim().replace(/\/+$/, "") || "/";
+  if (!fs.existsSync(localDestDir)) {
+    fs.mkdirSync(localDestDir, { recursive: true });
+  }
+
+  const { adbPath } = getBinaryPaths();
+  const baseName = path.posix.basename(cleanRemote) || "adb_export";
+  const expectedLocalPath = path.join(localDestDir, baseName);
+
+  return new Promise((resolve) => {
+    logger.info(`ADB pull: ${serial}:${cleanRemote} -> ${localDestDir}`);
+    execFile(
+      adbPath,
+      ["-s", serial, "pull", cleanRemote, localDestDir],
+      { timeout: 15 * 60 * 1000, maxBuffer: 10 * 1024 * 1024 },
+      (error, stdout, stderr) => {
+        if (error) {
+          logger.error(`ADB pull failed (${cleanRemote}):`, stderr || error.message);
+          return resolve({
+            success: false,
+            error: stderr?.trim() || error.message || "ADB pull failed",
+          });
+        }
+        resolve({
+          success: true,
+          remotePath: cleanRemote,
+          localPath: expectedLocalPath,
+          localDestDir,
+          output: (stdout || "").trim(),
+        });
+      }
+    );
+  });
+}
+
+/**
+ * Pull an image file to a temporary cache directory for Gallery thumbnail / lightbox preview.
+ * @param {Object} params - { serial, remotePath }
+ */
+async function getAdbImagePreview({ serial, remotePath } = {}) {
+  if (!serial || !remotePath) {
+    return { success: false, error: "Missing serial or remotePath" };
+  }
+
+  const safeSerial = serial.replace(/[^a-zA-Z0-9_-]/g, "_");
+  const cacheDir = path.join(os.tmpdir(), "localshare-adb-preview", safeSerial);
+  if (!fs.existsSync(cacheDir)) {
+    fs.mkdirSync(cacheDir, { recursive: true });
+  }
+
+  const ext = path.posix.extname(remotePath).toLowerCase() || ".jpg";
+  const hash = crypto.createHash("md5").update(remotePath).digest("hex");
+  const cacheFilePath = path.join(cacheDir, `${hash}${ext}`);
+
+  if (fs.existsSync(cacheFilePath) && fs.statSync(cacheFilePath).size > 0) {
+    return {
+      success: true,
+      localPath: cacheFilePath,
+      fileUrl: pathToFileURL(cacheFilePath).href,
+      cached: true,
+    };
+  }
+
+  const { adbPath } = getBinaryPaths();
+  return new Promise((resolve) => {
+    execFile(
+      adbPath,
+      ["-s", serial, "pull", remotePath, cacheFilePath],
+      { timeout: 20000, maxBuffer: 5 * 1024 * 1024 },
+      (error, _stdout, stderr) => {
+        if (error || !fs.existsSync(cacheFilePath)) {
+          return resolve({
+            success: false,
+            error: stderr?.trim() || error?.message || "Failed to load preview",
+          });
+        }
+        resolve({
+          success: true,
+          localPath: cacheFilePath,
+          fileUrl: pathToFileURL(cacheFilePath).href,
+          cached: false,
+        });
+      }
+    );
+  });
+}
+
+/**
+ * Create a new directory on the ADB device.
+ */
+async function createAdbDirectory({ serial, remotePath } = {}) {
+  if (!serial || !remotePath) {
+    return { success: false, error: "Missing serial or folder path" };
+  }
+  try {
+    await runAdb(["-s", serial, "shell", "mkdir", "-p", quoteAdbShellArg(remotePath)], 8000);
+    return { success: true, path: remotePath };
+  } catch (err) {
+    return { success: false, error: err.message || "Failed to create folder" };
+  }
+}
+
 module.exports = {
   getBinaryPaths,
   checkBinaries,
   listAdbDevices,
   pushFilesToAdbDevice,
+  writeTextToAdbDevice,
+  sendClipboardToAdbDevice,
+  listAdbDirectory,
+  pullAdbPathToPc,
+  getAdbImagePreview,
+  createAdbDirectory,
   enableTcpIp,
   connectWireless,
   disconnectWireless,

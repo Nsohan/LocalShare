@@ -351,6 +351,102 @@
     </div>
   </div>
 
+  <!-- Phone File Explorer & Gallery Panel (ADB) -->
+  <div class="panel-card adb-explorer-card full-width" id="adbFileExplorerSection">
+    <div class="panel-card-header">
+      <div class="panel-card-title-group">
+        <div class="adb-terminal-title-icon">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+          </svg>
+        </div>
+        <div>
+          <h4>Phone File Explorer &amp; Gallery</h4>
+          <span class="panel-header-subtitle">Browse phone folders, view Gallery photos, and copy files or entire folders to PC via ADB</span>
+        </div>
+      </div>
+      <div class="adb-terminal-header-controls">
+        <div class="adb-device-target-selector-wrap">
+          <label for="adbExplorerDeviceSelect" class="adb-target-label">Device:</label>
+          <select id="adbExplorerDeviceSelect" class="form-control form-select compact-select adb-target-select">
+            <option value="">No Device</option>
+          </select>
+        </div>
+        <div class="adb-explorer-view-toggle" role="group" aria-label="View mode">
+          <button type="button" class="btn btn-secondary btn-sm active" id="adbExplorerViewListBtn" title="List View">
+            List
+          </button>
+          <button type="button" class="btn btn-secondary btn-sm" id="adbExplorerViewGridBtn" title="Gallery / Grid View">
+            Gallery Grid
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Quick Jump Shortcuts -->
+    <div class="adb-explorer-shortcuts">
+      <button type="button" class="adb-chip adb-shortcut-chip active" data-adb-path="/sdcard">📱 Internal Storage</button>
+      <button type="button" class="adb-chip adb-shortcut-chip" data-adb-path="/sdcard/DCIM/Camera" data-view-mode="grid">📷 Gallery (Camera)</button>
+      <button type="button" class="adb-chip adb-shortcut-chip" data-adb-path="/sdcard/DCIM" data-view-mode="grid">🖼️ DCIM</button>
+      <button type="button" class="adb-chip adb-shortcut-chip" data-adb-path="/sdcard/Pictures" data-view-mode="grid">🌄 Pictures</button>
+      <button type="button" class="adb-chip adb-shortcut-chip" data-adb-path="/sdcard/Download">⬇️ Downloads</button>
+      <button type="button" class="adb-chip adb-shortcut-chip" data-adb-path="/sdcard/Documents">📄 Documents</button>
+      <button type="button" class="adb-chip adb-shortcut-chip" data-adb-path="/sdcard/Movies">🎬 Movies</button>
+      <button type="button" class="adb-chip adb-shortcut-chip" data-adb-path="/">🗂️ Root (/)</button>
+    </div>
+
+    <!-- Navigation & Actions Toolbar -->
+    <div class="adb-explorer-toolbar">
+      <div class="adb-explorer-nav-group">
+        <button type="button" class="btn btn-secondary btn-sm" id="adbExplorerUpBtn" title="Go Up One Folder">↑ Up</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="adbExplorerRefreshBtn" title="Refresh Folder">↻ Refresh</button>
+        <div class="adb-explorer-breadcrumbs" id="adbExplorerBreadcrumbs">/sdcard</div>
+      </div>
+
+      <div class="adb-explorer-actions-group">
+        <input type="text" id="adbExplorerSearchInput" class="form-control adb-explorer-search" placeholder="Filter files..." autocomplete="off" />
+        <button type="button" class="btn btn-secondary btn-sm" id="adbExplorerMkdirBtn" title="Create New Folder">
+          + Folder
+        </button>
+        <button type="button" class="btn btn-secondary btn-sm" id="adbExplorerUploadBtn" title="Send Files to Current Phone Folder">
+          ↑ Upload Here
+        </button>
+        <button type="button" class="btn btn-primary btn-sm" id="adbExplorerPullCurrentBtn" title="Copy This Entire Folder to PC">
+          ↓ Copy Folder to PC
+        </button>
+      </div>
+    </div>
+
+    <!-- Inline New Folder Prompt -->
+    <div class="adb-explorer-mkdir-bar" id="adbExplorerMkdirBar" style="display: none;">
+      <input type="text" id="adbExplorerMkdirInput" class="form-control" placeholder="New folder name..." autocomplete="off" />
+      <button type="button" class="btn btn-primary btn-sm" id="adbExplorerMkdirConfirmBtn">Create</button>
+      <button type="button" class="btn btn-secondary btn-sm" id="adbExplorerMkdirCancelBtn">Cancel</button>
+    </div>
+
+    <!-- Explorer Status & Content -->
+    <div class="adb-explorer-status" id="adbExplorerStatus">Connect an ADB device and click Refresh or a shortcut above to browse files.</div>
+    <div class="adb-explorer-content list-mode" id="adbExplorerContent"></div>
+  </div>
+
+  <!-- Gallery Lightbox Preview Modal -->
+  <div class="adb-lightbox-overlay" id="adbGalleryLightbox" style="display: none;">
+    <div class="adb-lightbox-card">
+      <div class="adb-lightbox-header">
+        <span class="adb-lightbox-title" id="adbLightboxTitle">image.jpg</span>
+        <div class="adb-lightbox-actions">
+          <button type="button" class="btn btn-secondary btn-sm" id="adbLightboxPrevBtn">← Prev</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="adbLightboxNextBtn">Next →</button>
+          <button type="button" class="btn btn-primary btn-sm" id="adbLightboxSaveBtn">↓ Copy to PC</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="adbLightboxCloseBtn">&times;</button>
+        </div>
+      </div>
+      <div class="adb-lightbox-body">
+        <img id="adbLightboxImg" src="" alt="Phone preview" />
+      </div>
+    </div>
+  </div>
+
   <!-- ADB Command Runner & Terminal Panel -->
   <div class="panel-card adb-terminal-card full-width" id="adbTerminalSection">
     <div class="panel-card-header">

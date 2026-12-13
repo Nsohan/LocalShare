@@ -472,6 +472,84 @@ function updateTrayMenu(sharedFiles = null) {
         },
         { type: "separator" },
         {
+          label: "Send Clipboard",
+          iconUrl: getTrayMenuIconUrl("copy"),
+          click: async () => {
+            const { clipboard } = require("electron");
+            const text = clipboard.readText() || "";
+            if (!text) {
+              if (notificationsEnabled) {
+                new Notification({
+                  title: "LocalShare ADB",
+                  body: "PC clipboard has no text",
+                  icon: getAppIcon(),
+                }).show();
+              }
+              return;
+            }
+            const res = await scrcpyManager.sendClipboardToAdbDevice({
+              serial: primaryDevice.serial,
+              text,
+            });
+            if (notificationsEnabled) {
+              new Notification({
+                title: res?.success ? "LocalShare ADB" : "ADB Clipboard Failed",
+                body: res?.success
+                  ? `Sent clipboard to ${deviceName}`
+                  : res?.error || "Could not set clipboard",
+                icon: getAppIcon(),
+              }).show();
+            }
+          },
+        },
+        {
+          label: "Write Text...",
+          iconUrl: getTrayMenuIconUrl("keyboard"),
+          click: () => {
+            showWriteTextModalWindow({
+              deviceName,
+              adbSerial: primaryDevice.serial,
+              theme: getConfig("theme"),
+            });
+          },
+        },
+        {
+          label: "Send File...",
+          iconUrl: getTrayMenuIconUrl("files"),
+          click: async () => {
+            const { dialog } = require("electron");
+            const picked = await dialog.showOpenDialog({
+              title: `Send File(s) to ${deviceName}`,
+              properties: ["openFile", "multiSelections"],
+            });
+            if (picked.canceled || !picked.filePaths?.length) return;
+            const res = await scrcpyManager.pushFilesToAdbDevice({
+              serial: primaryDevice.serial,
+              filePaths: picked.filePaths,
+            });
+            if (notificationsEnabled) {
+              new Notification({
+                title: res?.success ? "LocalShare - Sent via ADB" : "ADB Send Failed",
+                body: res?.success
+                  ? `Sent ${res.sentCount} file(s) to ${deviceName} (${res.remoteDir})`
+                  : res?.error || "Failed to send files",
+                icon: getAppIcon(),
+              }).show();
+            }
+          },
+        },
+        {
+          label: "Phone File Explorer...",
+          iconUrl: getTrayMenuIconUrl("folder"),
+          click: () => {
+            const win = showDashboardWindow();
+            if (win && !win.isDestroyed()) {
+              win.webContents.send("dashboard:switch-tab", "mirror");
+            }
+          },
+        },
+        { type: "separator" },
+        {
           label: "Connect via Wireless IP...",
           iconUrl: getTrayMenuIconUrl("wifi"),
           click: () => {
