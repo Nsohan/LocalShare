@@ -79,6 +79,45 @@
           <pre><code>curl http://<span class="api-host-token">localhost:5199</span>/api/server-info</code></pre>
         </div>
       </div>
+
+      <!-- Endpoint 6: Phone Notification Listener -->
+      <div class="api-card">
+        <div class="api-card-header">
+          <div class="api-route-group">
+            <span class="http-badge post">POST</span>
+            <span class="api-route">/api/notifications</span>
+          </div>
+          <div class="api-header-actions">
+            <span class="api-desc">Push phone notifications (icon, title, subtitle, text, deviceName)</span>
+            <button type="button" class="btn btn-secondary btn-sm" id="apiTestNotificationBtn" title="Trigger a sample phone notification">
+              🔔 Send Test
+            </button>
+          </div>
+        </div>
+        <div class="api-code-block">
+          <pre><code>curl -X POST -H "Content-Type: application/json" -d '{"title":"New Message","subtitle":"WhatsApp","text":"Hey! On my way","deviceName":"Realme GT","icon":"data:image/png;base64,..."}' http://<span class="api-host-token">localhost:5199</span>/api/notifications</code></pre>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Live Phone Notifications Feed -->
+  <div class="panel-card notif-feed-panel">
+    <div class="api-header notif-feed-header">
+      <div>
+        <h3>Live Phone Notifications</h3>
+        <p>Incoming notifications pushed from your connected devices.</p>
+      </div>
+      <div class="notif-feed-actions">
+        <span class="badge-pill" id="notifFeedCountBadge">0 Received</span>
+        <button type="button" class="btn btn-secondary btn-sm" id="notifFeedClearBtn">Clear All</button>
+      </div>
+    </div>
+
+    <div class="notif-feed-list" id="notifFeedList">
+      <div class="notif-feed-empty" id="notifFeedEmpty">
+        No phone notifications received yet. Send a POST request to <code>/api/notifications</code> or click <strong>Send Test</strong> above.
+      </div>
     </div>
   </div>
 </section>

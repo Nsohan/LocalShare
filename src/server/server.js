@@ -207,19 +207,32 @@ try {
 
   logger.info(`Using configured port: ${PORT}`);
 
-  function startServer(port) {
+  function startServer(port, attempts = 0) {
     try {
       const server = app.listen(port, () => {
+        process.env.PORT = String(port);
         logger.info(`Server running at http://localhost:${port}`);
+
+        if (process.send) {
+          try {
+            process.send({ type: "server-listening", port });
+          } catch (ipcErr) {
+            logger.warn("Failed to notify parent of bound port:", ipcErr.message);
+          }
+        }
 
         // Save the terminator
         httpTerminator = createHttpTerminator({ server });
       });
 
       server.on("error", (err) => {
-        if (err.code === "EADDRINUSE") {
-          logger.warn(`Port ${port} is in use, trying port ${port + 1}`);
-          startServer(port + 1);
+        if ((err.code === "EADDRINUSE" || err.code === "EACCES") && attempts < 20) {
+          const nextPort =
+            err.code === "EACCES" && attempts >= 3 && port < 5199 ? 5199 : port + 1;
+          logger.warn(
+            `Port ${port} unavailable (${err.code}), trying port ${nextPort}`
+          );
+          startServer(nextPort, attempts + 1);
         } else {
           logger.error("Server error:", err);
         }

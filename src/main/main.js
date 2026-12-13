@@ -5,6 +5,7 @@ const {
   app,
   BrowserWindow,
   Notification,
+  nativeImage,
   ipcMain,
   shell,
   dialog,
@@ -93,6 +94,86 @@ function showAppNotification(options) {
   } catch (err) {
     logger.error("Error showing notification:", err);
   }
+}
+
+const phoneNotificationHistory = [];
+const MAX_PHONE_NOTIFICATIONS = 50;
+
+/**
+ * Decode a base64 / data-URI icon string and cache as a PNG file path for Windows toast notifications.
+ */
+function decodeNotificationIcon(rawIcon) {
+  if (!rawIcon || typeof rawIcon !== "string") return null;
+  try {
+    const trimmed = rawIcon.trim();
+    const base64Match = trimmed.match(/^data:image\/[a-zA-Z0-9+.-]+;base64,([\s\S]+)$/i);
+    const rawBase64 = base64Match ? base64Match[1] : trimmed;
+    const cleanBase64 = rawBase64.replace(/\s+/g, "");
+    if (!cleanBase64 || cleanBase64.length < 16) return null;
+
+    const buf = Buffer.from(cleanBase64, "base64");
+    const img = nativeImage.createFromBuffer(buf);
+    if (!img || img.isEmpty()) return null;
+
+    const pngBuf = img.toPNG();
+    if (!pngBuf || pngBuf.length === 0) return img;
+
+    const crypto = require("crypto");
+    const iconDir = path.join(os.tmpdir(), "localshare-notif-icons");
+    if (!fs.existsSync(iconDir)) {
+      fs.mkdirSync(iconDir, { recursive: true });
+    }
+    const hash = crypto.createHash("md5").update(pngBuf).digest("hex");
+    const iconPath = path.join(iconDir, `${hash}.png`);
+    if (!fs.existsSync(iconPath)) {
+      fs.writeFileSync(iconPath, pngBuf);
+    }
+    return iconPath;
+  } catch (err) {
+    logger.debug("Could not decode notification icon:", err.message);
+  }
+  return null;
+}
+
+/**
+ * Store, display, and broadcast an incoming phone notification.
+ */
+function handleIncomingPhoneNotification(rawNotification = {}) {
+  const item = {
+    id: rawNotification.id || `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    title: String(rawNotification.title || "Notification"),
+    subtitle: String(rawNotification.subtitle || ""),
+    text: String(rawNotification.text || ""),
+    deviceName: String(rawNotification.deviceName || "Phone"),
+    packageName: String(rawNotification.packageName || ""),
+    icon: typeof rawNotification.icon === "string" ? rawNotification.icon : "",
+    receivedAt: String(rawNotification.receivedAt || new Date().toISOString()),
+  };
+
+  phoneNotificationHistory.unshift(item);
+  if (phoneNotificationHistory.length > MAX_PHONE_NOTIFICATIONS) {
+    phoneNotificationHistory.length = MAX_PHONE_NOTIFICATIONS;
+  }
+
+  const decodedIcon = decodeNotificationIcon(item.icon);
+  const toastTitle = item.deviceName ? `${item.title} • ${item.deviceName}` : item.title;
+  const toastBody =
+    item.subtitle && item.text
+      ? `${item.subtitle}\n${item.text}`
+      : item.text || item.subtitle || "New notification";
+
+  showAppNotification({
+    title: toastTitle,
+    subtitle: item.subtitle || undefined,
+    body: toastBody,
+    icon: decodedIcon || getAppIcon(),
+  });
+
+  const win = getDashboardWindow();
+  if (win && !win.isDestroyed()) {
+    win.webContents.send("dashboard:phone-notification", item);
+  }
+  return item;
 }
 
 /**
@@ -524,6 +605,16 @@ async function startServer(filePaths = [], port = null) {
         return;
       }
 
+      if (msg && msg.type === "server-listening" && typeof msg.port === "number") {
+        if (getConfig("port") !== msg.port) {
+          logger.info(`Server bound to fallback port ${msg.port}; updating active port config.`);
+          setConfig("port", msg.port);
+          broadcastDashboardState();
+          if (typeof updateTrayMenu === "function") updateTrayMenu();
+        }
+        return;
+      }
+
       if (msg && msg.type === "files-received" && Array.isArray(msg.files)) {
         logger.info("Server process reported received files:", msg.files);
         const currentReceived = getConfig("receivedFiles") || [];
@@ -583,6 +674,8 @@ async function startServer(filePaths = [], port = null) {
           title: msg.title || "LocalShare",
           body: msg.message || "",
         });
+      } else if (msg && msg.type === "phone-notification" && msg.notification) {
+        handleIncomingPhoneNotification(msg.notification);
       }
     });
 
@@ -1776,6 +1869,29 @@ if (!gotTheLock) {
   // Create folder on ADB device
   ipcMain.handle("scrcpy:mkdir", async (_event, { serial, remotePath } = {}) => {
     return await scrcpyManager.createAdbDirectory({ serial, remotePath });
+  });
+
+  // Phone Notification Listener IPC handlers
+  ipcMain.handle("notifications:get-history", async () => {
+    return [...phoneNotificationHistory];
+  });
+
+  ipcMain.handle("notifications:clear-history", async () => {
+    phoneNotificationHistory.length = 0;
+    return { success: true };
+  });
+
+  ipcMain.handle("notifications:test", async () => {
+    const sampleSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#10b981"/><path d="M20 34l8 8 16-18" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    const iconDataUri = `data:image/svg+xml;base64,${Buffer.from(sampleSvg).toString("base64")}`;
+    return handleIncomingPhoneNotification({
+      title: "New Message from Alex",
+      subtitle: "WhatsApp",
+      text: "Hey! Are we still meeting at 5 PM?",
+      deviceName: "Realme GT",
+      packageName: "com.whatsapp",
+      icon: iconDataUri,
+    });
   });
 
   // Open main dashboard window

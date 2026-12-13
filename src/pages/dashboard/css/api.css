@@ -174,3 +174,125 @@
 .api-code-block code {
   user-select: all;
 }
+
+/* =======================================================
+   LIVE PHONE NOTIFICATIONS FEED
+   ======================================================= */
+
+.notif-feed-panel {
+  margin-top: 16px;
+}
+
+.notif-feed-header {
+  align-items: center;
+}
+
+.notif-feed-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.notif-feed-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.notif-feed-empty {
+  padding: 24px 16px;
+  text-align: center;
+  font-size: 0.84rem;
+  color: var(--text-muted);
+  border: 1px dashed var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.notif-item-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--surface-item);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.notif-item-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  overflow: hidden;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid var(--border-subtle);
+}
+
+.notif-app-icon-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.notif-app-icon-fallback {
+  font-size: 1.2rem;
+}
+
+.notif-item-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.notif-item-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.notif-item-title {
+  font-weight: 600;
+  font-size: 0.9rem;
+  color: var(--text-main);
+}
+
+.notif-item-subtitle {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.notif-device-badge {
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  background: rgba(56, 189, 248, 0.14);
+  color: var(--accent-blue, #38bdf8);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+}
+
+.notif-item-time {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  margin-left: auto;
+}
+
+.notif-item-text {
+  font-size: 0.84rem;
+  color: var(--text-main);
+  opacity: 0.9;
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+.notif-item-actions {
+  flex-shrink: 0;
+}
+

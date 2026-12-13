@@ -99,6 +99,87 @@ function sendNotification(req, res) {
   });
 }
 
+const MAX_RECENT_NOTIFICATIONS = 50;
+if (!Array.isArray(global.recentNotifications)) {
+  global.recentNotifications = [];
+}
+
+/**
+ * Receive a rich phone/device notification and forward to Electron main process
+ */
+function pushPhoneNotification(req, res) {
+  const body = req.body && typeof req.body === "object" ? req.body : {};
+  const query = req.query || {};
+
+  const title = String(body.title ?? query.title ?? "").trim();
+  const subtitle = String(
+    body.subtitle ?? body.subTitle ?? body.sub_title ?? body.appName ?? query.subtitle ?? query.appName ?? ""
+  ).trim();
+  const text = String(
+    body.text ?? body.body ?? body.message ?? query.text ?? query.message ?? ""
+  ).trim();
+  const deviceName = String(
+    body.deviceName ?? body.device ?? body.source ?? query.deviceName ?? query.device ?? ""
+  ).trim();
+  const packageName = String(body.packageName ?? body.package ?? query.packageName ?? "").trim();
+  const rawIcon = typeof body.icon === "string" ? body.icon.trim() : "";
+
+  if (!title && !text) {
+    return res.status(400).json({
+      success: false,
+      error: "At least `title` or `text` is required.",
+    });
+  }
+
+  // Cap icon payload at ~2MB to avoid oversized memory usage
+  const icon = rawIcon.length <= 2 * 1024 * 1024 ? rawIcon : "";
+
+  const notification = {
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    title: title || subtitle || "Notification",
+    subtitle,
+    text,
+    deviceName: deviceName || "Phone",
+    packageName,
+    icon,
+    receivedAt: String(body.timestamp || new Date().toISOString()),
+  };
+
+  global.recentNotifications.unshift(notification);
+  if (global.recentNotifications.length > MAX_RECENT_NOTIFICATIONS) {
+    global.recentNotifications.length = MAX_RECENT_NOTIFICATIONS;
+  }
+
+  if (process.send) {
+    try {
+      process.send({
+        type: "phone-notification",
+        notification,
+      });
+    } catch (ipcErr) {
+      console.error("Failed to forward phone notification to main process:", ipcErr);
+    }
+  }
+
+  return res.json({
+    success: true,
+    id: notification.id,
+    receivedAt: notification.receivedAt,
+  });
+}
+
+/**
+ * Get recent phone notifications received by the server
+ */
+function getPhoneNotifications(req, res) {
+  const list = Array.isArray(global.recentNotifications) ? global.recentNotifications : [];
+  return res.json({
+    success: true,
+    count: list.length,
+    notifications: list,
+  });
+}
+
 /**
  * Copy received text to the host PC clipboard
  */
@@ -230,6 +311,8 @@ module.exports = {
   getSharedItems,
   downloadSharedText,
   sendNotification,
+  pushPhoneNotification,
+  getPhoneNotifications,
   copyToClipboard,
   handlePairCheck,
   submitPairKey,
